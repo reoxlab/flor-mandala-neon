@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.venv/
+graphify-out/
+video/tmp*/
+*.log
+launch.out
+launch.sh

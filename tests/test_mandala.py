@@ -1,4 +1,4 @@
-"""Pruebas de geometría, dibujo progresivo y verificación visual del vídeo."""
+"""Pruebas de geometría, esqueleto maestro v1.1.0 y verificación del MP4 final."""
 
 import json
 import subprocess
@@ -24,14 +24,24 @@ from mandala import (
 from render import (
     ALTO,
     ANCHO,
+    BG_RGB,
+    CARD_START,
+    CODE_LINES,
+    CODE_SNIPPET,
+    CODE_START,
+    CONTRAST_START,
     DURACION,
     FPS,
     RAIZ,
-    T_DIBUJO,
-    T_FINAL,
+    SOURCE,
+    TOTAL_FRAMES,
+    VERDICT_START,
     VIDEO,
-    construir_tarjeta_final,
+    WINE_RGB,
+    _overlay_codigo,
+    frame,
     plantilla_base,
+    subscription,
 )
 
 
@@ -130,7 +140,7 @@ def test_4_capa_exterior_puntos_y_paleta():
 
 
 def test_5_dibujo_progresivo_y_rotacion():
-    """Verifica el orden de trayectorias, cierre antes de 42 s y pulsación."""
+    """Verifica orden de trayectorias, límites de escena y pulsación cromática."""
     paths = construir_trayectorias()
     orden_grupos = []
     for t in paths:
@@ -139,7 +149,10 @@ def test_5_dibujo_progresivo_y_rotacion():
     assert orden_grupos == [
         "nucleo", "anillo_1", "anillo_2", "anillo_3", "exterior", "puntos",
     ]
-    assert T_DIBUJO < T_FINAL
+    assert CODE_START == 20 * FPS
+    assert CONTRAST_START == 24 * FPS
+    assert VERDICT_START == 36 * FPS
+    assert CARD_START == 42 * FPS
     cur_ini, prog_ini, vis_ini = estado_progresivo(paths, 0.0)
     assert (cur_ini, prog_ini, len(vis_ini)) == (0, 0.0, 0)
     cur_fin, prog_fin, vis_fin = estado_progresivo(paths, 1.0)
@@ -150,7 +163,8 @@ def test_5_dibujo_progresivo_y_rotacion():
 
 
 def test_6_video_formato_y_audio_real():
-    """Comprueba con FFprobe duración, tamaño, fps y amplitud real de audio."""
+    """Comprueba con FFprobe la entrega v1.1.0: 45,0 s, 1080×1920, 30 fps y audio."""
+    assert VIDEO == RAIZ / "entrega" / "flor-mandala-neon-9x16-v110.mp4"
     assert VIDEO.is_file()
     info = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_format", "-show_streams",
@@ -160,7 +174,7 @@ def test_6_video_formato_y_audio_real():
     video, audio = info["streams"]
     assert (video["width"], video["height"]) == (ANCHO, ALTO)
     assert video["avg_frame_rate"] == f"{FPS}/1"
-    assert int(video["nb_frames"]) == DURACION * FPS
+    assert int(video["nb_frames"]) == TOTAL_FRAMES
     assert video["codec_name"] == "h264"
     assert audio["codec_name"] == "aac"
     assert float(audio["duration"]) == pytest.approx(DURACION, abs=0.05)
@@ -173,39 +187,74 @@ def test_6_video_formato_y_audio_real():
     assert rms > 0.015
 
 
-def test_7_logo_v2_y_simulado_en_fotogramas():
-    """Verifica por imagen en el MP4 el logo v2 y «Simulado con Python»."""
-    base = plantilla_base().convert("RGB")
-    caja_logo = (332, 103, 414, 185)
-    caja_pie = (330, 1785, 750, 1845)
-    ref_logo = np.asarray(base.crop(caja_logo))
-    ref_pie = np.asarray(base.crop(caja_pie))
-    assert ref_pie.max() > 150
-    for t in (1.0, 6.0, 13.0, 21.0, 29.0, 37.0, 43.5):
+def test_7_logo_v2_pastilla_bajo_cabecera_y_zona_segura():
+    """Verifica logo v2, pastilla «Simulado con Python» bajo cabecera y pie limpio."""
+    base_rgb = plantilla_base().convert("RGB")
+    caja_logo = (52, 46, 120, 114)
+    caja_pastilla = (52, 130, 368, 182)
+    ref_logo = np.asarray(base_rgb.crop(caja_logo))
+    ref_pastilla = np.asarray(base_rgb.crop(caja_pastilla))
+    assert ref_pastilla.max() > 150
+    for t in (0.2, 5.0, 15.0, 22.0, 29.0, 39.0):
         cuadro = extraer_cuadro_mp4(t)
         parche_logo = np.asarray(cuadro.crop(caja_logo))
-        parche_pie = np.asarray(cuadro.crop(caja_pie))
-        assert correlacion_normalizada(parche_logo, ref_logo) > 0.97, t
-        assert correlacion_normalizada(parche_pie, ref_pie) > 0.96, t
-        mae_pie = float(np.mean(np.abs(parche_pie.astype(float) - ref_pie.astype(float))))
-        assert mae_pie < 6.0, t
+        parche_pastilla = np.asarray(cuadro.crop(caja_pastilla))
+        assert correlacion_normalizada(parche_logo, ref_logo) > 0.96, t
+        assert correlacion_normalizada(parche_pastilla, ref_pastilla) > 0.96, t
+        mae_past = float(np.mean(np.abs(parche_pastilla.astype(float) - ref_pastilla.astype(float))))
+        assert mae_past < 8.0, t
+        pie = np.asarray(cuadro.crop((0, 1680, ANCHO, ALTO)))
+        assert np.max(pie) <= 4, t
 
 
-def test_8_tarjeta_suscripcion_solo_ultimos_3_segundos():
-    """Verifica por imagen que la tarjeta de suscripción solo sale en 42–45 s."""
-    base = plantilla_base()
-    tarjeta_ref = construir_tarjeta_final(base, medir_geometria())
-    zona_suscripcion = (150, 1120, 930, 1660)
-    ref = np.asarray(tarjeta_ref.crop(zona_suscripcion))
-    for t in (1.0, 6.0, 15.0, 27.0, 35.0, 41.5):
+def test_8_esqueleto_maestro_gancho_codigo_fijo_y_tarjeta_vino():
+    """Verifica t=0 en movimiento, código fijo solo en 20–24 s y tarjeta vino 42–45 s."""
+    f0 = frame(0)
+    f1 = frame(1)
+    assert f0.tobytes() != f1.tobytes()
+    zona_centro = np.array(f0.crop((300, 680, 880, 1140)))
+    assert np.any(zona_centro > 40)
+
+    # Fragmento real de 1–6 líneas presente solo en 20–24 s.
+    assert 1 <= len(CODE_LINES) <= 6
+    for num_linea, texto in CODE_LINES:
+        assert SOURCE[num_linea - 1] == texto
+    assert "ORDEN_SIMETRIA = 8" in CODE_SNIPPET
+    assert "RADIOS_ANILLOS = (1.00, 1.60, 2.30)" in CODE_SNIPPET
+    assert "CONTORNOS_PETALO = 7" in CODE_SNIPPET
+
+    caja_cod = (44, 1020, 1036, 1086)
+    ref_cod = np.asarray(_overlay_codigo().convert("RGB").crop(caja_cod))
+    for t in (20.5, 22.0, 23.5):
+        parche = np.asarray(extraer_cuadro_mp4(t).crop(caja_cod))
+        mae = float(np.mean(np.abs(parche.astype(float) - ref_cod.astype(float))))
+        assert correlacion_normalizada(parche, ref_cod) > 0.97 and mae < 6.0, t
+    for t in (1.0, 6.0, 15.0, 25.0, 39.0):
+        parche = np.asarray(extraer_cuadro_mp4(t).crop(caja_cod))
+        mae = float(np.mean(np.abs(parche.astype(float) - ref_cod.astype(float))))
+        assert mae > 18.0, (t, mae)
+
+    # Tarjeta final vino #80001E a pantalla completa solo en los últimos 3 s (42–45 s).
+    tarjeta_ref = subscription()
+    assert tarjeta_ref.getpixel((0, 0)) == WINE_RGB
+    assert tarjeta_ref.getpixel((ANCHO - 1, ALTO - 1)) == WINE_RGB
+    ref_arr = np.asarray(tarjeta_ref)
+    for t in (42.2, 43.5, 44.7):
         cuadro = extraer_cuadro_mp4(t)
-        parche = np.asarray(cuadro.crop(zona_suscripcion))
-        corr = correlacion_normalizada(parche, ref)
-        mae = float(np.mean(np.abs(parche.astype(float) - ref.astype(float))))
-        assert corr < 0.70 and mae > 18.0, (t, corr, mae)
-    for t in (42.2, 43.5, 44.8):
+        arr = np.asarray(cuadro)
+        mae = float(np.mean(np.abs(arr.astype(float) - ref_arr.astype(float))))
+        assert correlacion_normalizada(arr, ref_arr) > 0.98 and mae < 5.0, (t, mae)
+    for t in (1.0, 6.0, 15.0, 22.0, 30.0, 39.0, 41.5):
         cuadro = extraer_cuadro_mp4(t)
-        parche = np.asarray(cuadro.crop(zona_suscripcion))
-        corr = correlacion_normalizada(parche, ref)
-        mae = float(np.mean(np.abs(parche.astype(float) - ref.astype(float))))
-        assert corr > 0.98 and mae < 5.0, (t, corr, mae)
+        assert cuadro.getpixel((0, ALTO - 1))[0] <= 4, t
+        arr = np.asarray(cuadro)
+        mae = float(np.mean(np.abs(arr.astype(float) - ref_arr.astype(float))))
+        assert mae > 40.0, (t, mae)
+
+
+def test_9_sin_leyenda_credito_ni_etiquetas_prohibidas():
+    """Comprueba ausencia de leyenda al autor original y ausencia de #cfd."""
+    for archivo in ("README.md", "texto-publicacion.md", "render.py"):
+        contenido = (RAIZ / archivo).read_text(encoding="utf-8").lower()
+        assert "codewithayansh" not in contenido, archivo
+        assert "#cfd" not in contenido, archivo

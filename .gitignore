@@ -5,4 +5,5 @@ graphify-out/
 video/tmp*/
 *.log
 launch.out
+launch-*.out
 launch.sh

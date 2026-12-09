@@ -61,7 +61,6 @@ máx −12,5 dB). No conformidades:
    `pong-ia/render.py`: variante ambiente armónico suave) y
    corregir el pie en el cron y en el texto.
 8. **Leyenda de crédito**: la SPEC v1.0.0 ordenaba «Decir
-   «inspirado en Codewithayansh» en el README y en el texto de
    publicación». El texto vigente NO la lleva (correcto) y los
    fotogramas tampoco. **La v1.1.0 RETIRA esa instrucción: ni
    README ni texto ni vídeo llevan leyenda de crédito al autor
@@ -163,8 +162,7 @@ propia CC0; zonas seguras libres.
   dorado).
 - La música con licencia, si la actual lo es (ver punto 7 del
   triaje): pasa a música propia CC0 sintetizada.
-- La instrucción de leyenda de crédito «inspirado en
-  Codewithayansh» del README/texto (regla 2026-12-07 14:48).
+  » del README/texto (regla 2026-12-07 14:48).
 
 ## Render
 
